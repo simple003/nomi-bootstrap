@@ -46,6 +46,7 @@ while :; do
 done
 read -rp "面板端口 [8787]: " PORT; PORT="${PORT:-8787}"
 case "$PORT" in *[!0-9]*|'') echo "端口必须为数字" >&2; exit 1;; esac
+[ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || { echo "端口须为 1-65535" >&2; exit 1; }
 read -rp "从 GitHub 私密仓库获取加密配置恢复? (换面板机选 y) [y/N]: " RESTORE; RESTORE="${RESTORE:-N}"
 BACKUP_PW=""
 if [ "$RESTORE" = "y" ] || [ "$RESTORE" = "Y" ]; then
