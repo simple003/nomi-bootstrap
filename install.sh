@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nomi 一键安装: 从私密仓库 simple003/nomi 获取源码, 面板+本机 agent 同机安装
+# Nomi 一键安装: 从私密仓库 simple003/nomi 获取源码, 管理中心+本机 agent 同机安装
 # 用法: bash install.sh   (交互输入 GitHub token / 管理员账号密码 / 端口)
 # token 用 fine-grained 且仅限 nomi 仓库: 只获取源码/恢复用 Contents: Read 即可;
 # 启用自动同步 (默认) 必须 Contents: Read and write, 且 token 会存入本机 /etc/nomi-panel.env (0600) 供同步使用。
@@ -44,10 +44,10 @@ while :; do
   [ -n "$ADMIN_PW" ] && [ "$ADMIN_PW" = "$ADMIN_PW2" ] && break
   echo "两次输入不一致或为空，请重新输入"
 done
-read -rp "面板端口 [8787]: " PORT; PORT="${PORT:-8787}"
+read -rp "管理中心端口 [8787]: " PORT; PORT="${PORT:-8787}"
 case "$PORT" in *[!0-9]*|'') echo "端口必须为数字" >&2; exit 1;; esac
 [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || { echo "端口须为 1-65535" >&2; exit 1; }
-read -rp "从 GitHub 私密仓库获取加密配置恢复? (换面板机选 y) [y/N]: " RESTORE; RESTORE="${RESTORE:-N}"
+read -rp "从 GitHub 私密仓库获取加密配置恢复? (换管理中心服务器选 y) [y/N]: " RESTORE; RESTORE="${RESTORE:-N}"
 BACKUP_PW=""
 if [ "$RESTORE" = "y" ] || [ "$RESTORE" = "Y" ]; then
   read -rsp "备份密码: " BACKUP_PW; echo
@@ -91,7 +91,7 @@ tar -tzf "$TMP/src.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))' && { echo "源码包
 tar --no-same-owner --no-same-permissions -xzf "$TMP/src.tar.gz" -C "$TMP"
 SRC="$(find "$TMP" -maxdepth 2 -name install-panel.sh | head -1 | xargs -r dirname)"
 [ -n "$SRC" ] && [ -f "$SRC/server/server.js" ] || { echo "源码包不完整" >&2; exit 1; }
-# 恢复必须在装面板/启动自动同步之前先验备份密码, 否则新面板可能把空配置同步覆盖仓库备份
+# 恢复必须在装管理中心/启动自动同步之前先验备份密码, 否则新管理中心可能把空配置同步覆盖仓库备份
 if [ -n "$BACKUP_FILE" ]; then
   echo "[nomi] 正在校验备份密码，校验通过后开始安装…"
   if ! NOMI_BACKUP_PASSWORD="$BACKUP_PW" node -e '
@@ -103,7 +103,7 @@ console.log("[nomi] 备份校验通过: "+p.data.nodes.length+" 台服务器");
     exit 1
   fi
 fi
-# ---- 装面板 ----
+# ---- 装管理中心 ----
 if [ "$AUTO_SYNC" != "n" ] && [ "$AUTO_SYNC" != "N" ]; then
   NOMI_ADMIN_USER="$ADMIN_USER" NOMI_ADMIN_PASSWORD="$ADMIN_PW" \
   NOMI_GITHUB_TOKEN="$GITHUB_TOKEN" NOMI_BACKUP_PASSWORD="$BACKUP_PW" NOMI_BACKUP_REPO="$REPO" \
@@ -129,7 +129,7 @@ console.log("[nomi] 配置校验通过: "+p.data.nodes.length+" 台服务器");
   LOCAL_AGENT="n"
 fi
 unset BACKUP_PW
-# ---- 本机 agent 接入 (面板机=被管机) ----
+# ---- 本机 agent 接入 (管理中心服务器=被管机) ----
 if [ "$LOCAL_AGENT" != "n" ] && [ "$LOCAL_AGENT" != "N" ]; then
   echo "[nomi] 接入本机 agent…"
   JAR="$TMP/cookies.txt"
@@ -140,7 +140,7 @@ if [ "$LOCAL_AGENT" != "n" ] && [ "$LOCAL_AGENT" != "N" ]; then
   NODE_TOKEN="$(printf '%s' "$NODE_JSON" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
   if [ -n "$NODE_TOKEN" ]; then
     bash "$SRC/agent/agent.sh" --server "http://127.0.0.1:$PORT" --token "$NODE_TOKEN" --name "$(hostname)"
-  else echo "[nomi] 本机服务器创建失败, 可稍后在面板手动添加本机服务器" >&2; fi
+  else echo "[nomi] 本机服务器创建失败, 可稍后在管理中心手动添加本机服务器" >&2; fi
   unset NODE_JSON NODE_TOKEN
 fi
 unset ADMIN_PW ADMIN_PW2
