@@ -2,13 +2,13 @@
 # Nomi 一键安装: 管理中心+本机 agent 同机安装。两条源码路径任选:
 #  A) 本地源码包 (不依赖 GitHub): NOMI_LOCAL_TARBALL=/path/nomi.tar.gz sudo -E bash install.sh
 #     可选 NOMI_LOCAL_BACKUP=/path/nomi-backup.nomibak 从本地加密备份恢复; 无需 token。
-#  B) GitHub 私密仓库 (默认 simple003/nomi, NOMI_REPO 可覆盖): 交互输入 token 拉取。
+#  B) GitHub 私密仓库 (NOMI_REPO 自填 owner/repo, 无内置默认): 交互输入 token 拉取。
 #     token 用 fine-grained 且仅限该仓库: 只获取源码/恢复用 Contents: Read 即可;
 #     启用自动同步 (默认关) 必须 Contents: Read and write, token 存本机 /etc/nomi-panel.env (0600)。
 # 前置: Node.js >= 18 与 tar 须预装 (脚本只检查不自动安装系统软件)。
 set -euo pipefail
 umask 077
-REPO="${NOMI_REPO:-simple003/nomi}"; BRANCH="${NOMI_BRANCH:-main}" # 个人仓库默认值, NOMI_REPO 可覆盖
+REPO="${NOMI_REPO:-}"; BRANCH="${NOMI_BRANCH:-main}" # 无内置仓库默认, NOMI_REPO 自填
 LOCAL_TARBALL="${NOMI_LOCAL_TARBALL:-}"; LOCAL_BACKUP="${NOMI_LOCAL_BACKUP:-}"
 [ "$(id -u)" = "0" ] || { echo "请以 root 权限运行: sudo bash install.sh" >&2; exit 1; }
 if [ -z "$LOCAL_TARBALL" ]; then
