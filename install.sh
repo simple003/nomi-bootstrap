@@ -1,42 +1,36 @@
 #!/usr/bin/env bash
-# Nomi 一键安装: 从私密仓库 simple003/nomi 获取源码, 管理中心+本机 agent 同机安装
-# 用法: bash install.sh   (交互输入 GitHub token / 管理员账号密码 / 端口)
-# token 用 fine-grained 且仅限 nomi 仓库: 只获取源码/恢复用 Contents: Read 即可;
-# 启用自动同步 (默认) 必须 Contents: Read and write, 且 token 会存入本机 /etc/nomi-panel.env (0600) 供同步使用。
+# Nomi 一键安装: 管理中心+本机 agent 同机安装。两条源码路径任选:
+#  A) 本地源码包 (不依赖 GitHub): NOMI_LOCAL_TARBALL=/path/nomi.tar.gz sudo -E bash install.sh
+#     可选 NOMI_LOCAL_BACKUP=/path/nomi-backup.nomibak 从本地加密备份恢复; 无需 token。
+#  B) GitHub 私密仓库 (默认 simple003/nomi, NOMI_REPO 可覆盖): 交互输入 token 拉取。
+#     token 用 fine-grained 且仅限该仓库: 只获取源码/恢复用 Contents: Read 即可;
+#     启用自动同步 (默认关) 必须 Contents: Read and write, token 存本机 /etc/nomi-panel.env (0600)。
+# 前置: Node.js >= 18 与 tar 须预装 (脚本只检查不自动安装系统软件)。
 set -euo pipefail
 umask 077
-REPO="${NOMI_REPO:-simple003/nomi}"; BRANCH="${NOMI_BRANCH:-main}"
+REPO="${NOMI_REPO:-simple003/nomi}"; BRANCH="${NOMI_BRANCH:-main}" # 个人仓库默认值, NOMI_REPO 可覆盖
+LOCAL_TARBALL="${NOMI_LOCAL_TARBALL:-}"; LOCAL_BACKUP="${NOMI_LOCAL_BACKUP:-}"
 [ "$(id -u)" = "0" ] || { echo "请以 root 权限运行: sudo bash install.sh" >&2; exit 1; }
-command -v curl >/dev/null || { echo "缺少 curl，请先安装后重试" >&2; exit 1; }
-# ---- 自动安装 Node >=18 / tar (真机无 Node 时不再只提示) ----
-node_ok() { command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 18 ]; }
-if ! node_ok || ! command -v tar >/dev/null; then
-  echo "[nomi] 检测到 Node.js <18 或缺 tar, 自动安装 Node 20…"
-  if command -v apt-get >/dev/null; then
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update -y && apt-get install -y curl tar ca-certificates gnupg
-    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-    apt-get install -y nodejs
-  elif command -v dnf >/dev/null; then
-    dnf install -y curl tar
-    curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
-    dnf install -y nodejs
-  elif command -v yum >/dev/null; then
-    yum install -y curl tar
-    curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
-    yum install -y nodejs
-  elif command -v apk >/dev/null; then
-    apk add --no-cache curl tar nodejs npm
-  else
-    echo "无法自动安装 Node: 未识别包管理器 (apt/dnf/yum/apk), 请手动安装 Node.js 18 或更高版本后重新运行" >&2; exit 1
-  fi
-  hash -r
-  node_ok || { echo "Node 自动安装后仍 <18: $(node -v 2>/dev/null || echo 无), 请手动处理后重试" >&2; exit 1; }
-  echo "[nomi] Node 已就绪: $(node -v)"
+if [ -z "$LOCAL_TARBALL" ]; then
+  command -v curl >/dev/null || { echo "缺少 curl，请先用发行版包管理器预装后重试 (或改用 NOMI_LOCAL_TARBALL 本地源码包)" >&2; exit 1; }
 fi
+if [ -n "$LOCAL_TARBALL" ] && [ ! -f "$LOCAL_TARBALL" ]; then echo "本地源码包不存在: $LOCAL_TARBALL" >&2; exit 1; fi
+if [ -n "$LOCAL_BACKUP" ] && [ ! -f "$LOCAL_BACKUP" ]; then echo "本地备份文件不存在: $LOCAL_BACKUP" >&2; exit 1; fi
+# ---- 前置检查: Node >=18 / tar 只检查不自动安装 ----
+node_ok() { command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 18 ]; }
+if ! node_ok; then
+  echo "未找到 Node.js >= 18 (当前: $(node -v 2>/dev/null || echo 无))。请先用发行版包管理器预装 Node.js 18 或更高版本后重新运行 (脚本不自动安装系统软件)。" >&2; exit 1
+fi
+command -v tar >/dev/null || { echo "缺少 tar，请先用发行版包管理器预装后重试" >&2; exit 1; }
+echo "[nomi] Node 已就绪: $(node -v)"
 # ---- 交互输入 ----
-if [ -z "${GITHUB_TOKEN:-}" ]; then read -rsp "GitHub Token (只读, 拉私密仓库用, 不保存): " GITHUB_TOKEN; echo; fi
-[ -n "$GITHUB_TOKEN" ] || { echo "token 不能为空" >&2; exit 1; }
+if [ -n "$LOCAL_TARBALL" ]; then
+  echo "[nomi] 本地源码包模式: $LOCAL_TARBALL (不访问 GitHub, 无需 token)"
+  GITHUB_TOKEN="${GITHUB_TOKEN:-}"
+else
+  if [ -z "${GITHUB_TOKEN:-}" ]; then read -rsp "GitHub token (仅限 $REPO 仓库): " GITHUB_TOKEN; echo; fi
+  [ -n "$GITHUB_TOKEN" ] || { echo "token 不能为空 (或改用 NOMI_LOCAL_TARBALL 本地源码包)" >&2; exit 1; }
+fi
 read -rp "管理员账号 [admin]: " ADMIN_USER; ADMIN_USER="${ADMIN_USER:-admin}"
 while :; do
   read -rsp "管理员密码: " ADMIN_PW; echo
@@ -47,12 +41,28 @@ done
 read -rp "管理中心端口 [8787]: " PORT; PORT="${PORT:-8787}"
 case "$PORT" in *[!0-9]*|'') echo "端口必须为数字" >&2; exit 1;; esac
 [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || { echo "端口须为 1-65535" >&2; exit 1; }
-read -rp "从 GitHub 私密仓库获取加密配置恢复? (换管理中心服务器选 y) [y/N]: " RESTORE; RESTORE="${RESTORE:-N}"
 BACKUP_PW=""
-if [ "$RESTORE" = "y" ] || [ "$RESTORE" = "Y" ]; then
+if [ -n "$LOCAL_BACKUP" ]; then
+  RESTORE="y"; echo "[nomi] 将从本地加密备份恢复: $LOCAL_BACKUP"
   read -rsp "备份密码: " BACKUP_PW; echo
+elif [ -n "$LOCAL_TARBALL" ]; then
+  read -rp "从本地加密备份文件恢复? 输入 .nomibak 路径 (留空跳过): " LOCAL_BACKUP
+  if [ -n "$LOCAL_BACKUP" ]; then
+    [ -f "$LOCAL_BACKUP" ] || { echo "本地备份文件不存在: $LOCAL_BACKUP" >&2; exit 1; }
+    RESTORE="y"; read -rsp "备份密码: " BACKUP_PW; echo
+  else RESTORE="N"; fi
+else
+  read -rp "从 GitHub 私密仓库获取加密配置恢复? (换管理中心服务器选 y) [y/N]: " RESTORE; RESTORE="${RESTORE:-N}"
+  if [ "$RESTORE" = "y" ] || [ "$RESTORE" = "Y" ]; then
+    read -rsp "备份密码: " BACKUP_PW; echo
+  fi
 fi
-read -rp "启用配置自动同步到 GitHub 私密仓库? (需 token 有 Contents: Read and write, 只读 token 同步会失败) [Y/n]: " AUTO_SYNC; AUTO_SYNC="${AUTO_SYNC:-Y}"
+read -rp "启用配置自动同步到 GitHub 私密仓库? (默认关, 本地备份即可; 启用需 token 有 Contents: Read and write) [y/N]: " AUTO_SYNC; AUTO_SYNC="${AUTO_SYNC:-N}"
+if [ "$AUTO_SYNC" = "y" ] || [ "$AUTO_SYNC" = "Y" ]; then AUTO_SYNC="Y"; else AUTO_SYNC="n"; fi
+if [ "$AUTO_SYNC" = "Y" ] && [ -z "${GITHUB_TOKEN:-}" ]; then
+  echo "[nomi] 本地模式无 token, 自动同步保持关闭; 装好后可在管理中心「备份」页连接 GitHub 再开启。" >&2
+  AUTO_SYNC="n"
+fi
 if [ "$AUTO_SYNC" != "n" ] && [ "$AUTO_SYNC" != "N" ]; then
   read -rp "确认刚才的 token 是 Contents: Read and write (不是 Read-only)? [y/N]: " TOKEN_WRITE
   if [ "$TOKEN_WRITE" != "y" ] && [ "$TOKEN_WRITE" != "Y" ]; then
@@ -73,11 +83,18 @@ fi
 read -rp "本机同时作为被管服务器接入? [Y/n]: " LOCAL_AGENT; LOCAL_AGENT="${LOCAL_AGENT:-Y}"
 # ---- 获取源码 ----
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-echo "[nomi] 从 $REPO 获取源码…"
-curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/$REPO/tarball/$BRANCH" -o "$TMP/src.tar.gz"
+if [ -n "$LOCAL_TARBALL" ]; then
+  echo "[nomi] 使用本地源码包 $LOCAL_TARBALL …"
+  cp "$LOCAL_TARBALL" "$TMP/src.tar.gz"
+else
+  echo "[nomi] 从 $REPO 获取源码…"
+  curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/$REPO/tarball/$BRANCH" -o "$TMP/src.tar.gz"
+fi
 BACKUP_FILE=""
-if [ "$RESTORE" = "y" ] || [ "$RESTORE" = "Y" ]; then
+if [ -n "$LOCAL_BACKUP" ]; then
+  cp "$LOCAL_BACKUP" "$TMP/nomi-backup.nomibak"; BACKUP_FILE="$TMP/nomi-backup.nomibak"
+elif [ "$RESTORE" = "y" ] || [ "$RESTORE" = "Y" ]; then
   echo "[nomi] 从 $REPO 获取加密配置 backups/nomi-backup.nomibak …"
   if curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw" \
       "https://api.github.com/repos/$REPO/contents/backups/nomi-backup.nomibak" -o "$TMP/nomi-backup.nomibak"; then
